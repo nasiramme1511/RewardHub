@@ -10,6 +10,7 @@ import {
   ReceiptText,
 } from "lucide-react";
 
+import { getPlatformSettings } from "@/lib/platform-settings";
 import { prisma } from "@/lib/prisma";
 import { validateSession } from "@/lib/session";
 
@@ -54,17 +55,81 @@ export default async function MembershipPage() {
     redirect("/login");
   }
 
-  const membership = await prisma.membership.findUnique({
-    where: {
-      userId: auth.user.id,
-    },
-    select: {
-      membershipNumber: true,
-      status: true,
-      tier: true,
-      createdAt: true,
-    },
-  });
+  const [settings, membership] = await Promise.all([
+    getPlatformSettings(),
+    prisma.membership.findUnique({
+      where: {
+        userId: auth.user.id,
+      },
+      select: {
+        membershipNumber: true,
+        status: true,
+        tier: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  if (!settings.membershipsEnabled) {
+    return (
+      <div className="space-y-6">
+        <section>
+          <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
+            Member Centre
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-900">
+            My Membership
+          </h1>
+        </section>
+
+        <section
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-6"
+        >
+          <h2 className="text-lg font-bold text-amber-900">
+            Membership system is currently disabled
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-amber-800">
+            The membership system is currently disabled by the platform
+            administrator. An active membership is not required to participate
+            in tasks on {settings.platformName}.
+          </p>
+        </section>
+
+        {membership && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h2 className="text-base font-semibold text-slate-900">
+              Preserved membership record
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Your existing membership record remains safely stored while the
+              membership system is paused.
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-slate-400">Membership number</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-slate-800">
+                  {membership.membershipNumber}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">Tier</p>
+                <p className="mt-1 text-sm font-semibold text-slate-800">
+                  {membership.tier}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">Recorded status</p>
+                <p className="mt-1 text-sm font-semibold text-slate-800">
+                  {membership.status}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
 
   if (!membership) {
     return (
@@ -74,8 +139,18 @@ export default async function MembershipPage() {
         </h1>
         <p className="mt-2 text-sm leading-6 text-amber-800">
           We could not find a membership record for your account.
-          Please contact support. Your wallet and account information
-          have not been changed.
+          Please contact{" "}
+          {settings.supportEmail ? (
+            <a
+              href={`mailto:${settings.supportEmail}`}
+              className="font-semibold underline"
+            >
+              {settings.supportEmail}
+            </a>
+          ) : (
+            "support"
+          )}
+          . Your wallet and account information have not been changed.
         </p>
       </section>
     );

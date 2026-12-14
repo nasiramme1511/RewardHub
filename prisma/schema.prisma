@@ -7,6 +7,273 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id                    String             @id @default(cuid())
+  fullName              String
+  email                 String             @unique
+  passwordHash          String
+  role                  UserRole           @default(USER)
+  status                UserStatus         @default(ACTIVE)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  referralCode          String             @unique
+  activitiesPerformed   ActivityLog[]      @relation("ActivityActor")
+  activitiesReceived    ActivityLog[]      @relation("ActivitySubject")
+  authoredAnnouncements Announcement[]
+  announcementReads     AnnouncementRead[]
+  membership            Membership?
+  notifications         Notification[]
+  referralsReceived     Referral?          @relation("ReferralReferredUser")
+  referralsMade         Referral[]         @relation("ReferralReferrer")
+  reviewedReferrals     Referral[]         @relation("ReferralReviewer")
+  sessions              Session[]
+  submissions           TaskSubmission[]
+  wallet                Wallet?
+  withdrawals           WithdrawalRequest[]
+  reviewedWithdrawals   WithdrawalRequest[] @relation("WithdrawalReviewer")
+
+  @@index([status])
+}
+
+model Wallet {
+  id           String              @id @default(cuid())
+  userId       String              @unique
+  balance      Decimal             @default(0.00) @db.Decimal(18, 2)
+  currency     String              @default("USD")
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id             String            @id @default(cuid())
+  walletId       String
+  type           TransactionType
+  status         TransactionStatus @default(PENDING)
+  amount         Decimal           @db.Decimal(18, 2)
+  description    String
+  reference      String?           @unique
+  idempotencyKey String?           @unique
+  createdAt      DateTime          @default(now())
+  wallet         Wallet            @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, createdAt])
+  @@index([status])
+}
+
+model WithdrawalRequest {
+  id               String           @id @default(cuid())
+  userId           String
+  amount           Decimal          @db.Decimal(18, 2) // Gross amount requested
+  feeAmount        Decimal          @db.Decimal(18, 2) // Withdrawal fee
+  netAmount        Decimal          @db.Decimal(18, 2) // Amount paid to user (amount - fee)
+  currency         String           @default("USD")
+  status           WithdrawalStatus @default(PENDING)
+  paymentMethod    String           // e.g. "bank_transfer", "paypal", "crypto"
+  destinationDetails String        @db.Text // Encrypted/masked destination details
+  paymentReference String?          @unique // Admin-provided payment reference on completion
+  rejectionReason  String?          @db.Text
+  reviewedById     String?
+  reviewedAt       DateTime?
+  cancelledAt      DateTime?
+
+  reservedTransactionId String?   @unique // WalletTransaction that reserves funds
+  completedTransactionId String?  @unique // WalletTransaction that completes the debit
+
+  user    User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation("WithdrawalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@index([reservedTransactionId])
+  @@index([completedTransactionId])
+}
+
+model RewardTask {
+  id           String           @id @default(cuid())
+  title        String
+  description  String
+  rewardAmount Decimal          @db.Decimal(18, 2)
+  status       TaskStatus       @default(DRAFT)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  submissions  TaskSubmission[]
+
+  @@index([status])
+}
+
+model Product {
+  id          String        @id @default(cuid())
+  name        String
+  description String
+  price       Decimal       @db.Decimal(18, 2)
+  imageUrl    String?
+  category    String?
+  status      ProductStatus @default(DRAFT)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status])
+  @@index([category])
+  @@index([createdAt])
+}
+
+model TaskSubmission {
+  id              String           @id @default(cuid())
+  userId          String
+  taskId          String
+  status          SubmissionStatus @default(PENDING)
+  proofUrl        String?
+  note            String?
+  reviewedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  rejectionReason String?
+  reviewedById    String?
+  task            RewardTask       @relation(fields: [taskId], references: [id])
+  user            User             @relation(fields: [userId], references: [id])
+
+  @@unique([userId, taskId])
+  @@index([status])
+  @@index([taskId, createdAt])
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Membership {
+  id               String           @id @default(cuid())
+  userId           String           @unique
+  membershipNumber String           @unique
+  status           MembershipStatus @default(ACTIVE)
+  tier             String           @default("STANDARD")
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Referral {
+  id                     String         @id @default(cuid())
+  referrerId             String
+  referredUserId         String         @unique
+  status                 ReferralStatus @default(PENDING)
+  qualifyingSubmissionId String?        @unique
+  rewardAmount           Decimal?       @db.Decimal(18, 2)
+  reviewedById           String?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  referredUser           User           @relation("ReferralReferredUser", fields: [referredUserId], references: [id])
+  referrer               User           @relation("ReferralReferrer", fields: [referrerId], references: [id])
+  reviewedBy             User?          @relation("ReferralReviewer", fields: [reviewedById], references: [id])
+
+  @@index([referrerId, status])
+  @@index([status, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  eventKey  String           @unique
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String
+  actorUserId String?
+  eventType   String
+  description String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  actor       User?    @relation("ActivityActor", fields: [actorUserId], references: [id])
+  subject     User     @relation("ActivitySubject", fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model Announcement {
+  id          String             @id @default(cuid())
+  title       String
+  content     String
+  status      AnnouncementStatus @default(DRAFT)
+  authorId    String
+  publishedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  author      User               @relation(fields: [authorId], references: [id])
+  reads       AnnouncementRead[]
+
+  @@index([status, publishedAt])
+  @@index([authorId, createdAt])
+}
+
+model AnnouncementRead {
+  id             String       @id @default(cuid())
+  announcementId String
+  userId         String
+  readAt         DateTime     @default(now())
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId, readAt])
+}
+
+model LoginRateLimit {
+  keyHash         String    @id
+  attempts        Int       @default(0)
+  windowStartedAt DateTime
+  blockedUntil    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([blockedUntil])
+  @@index([updatedAt])
+}
+
+model PlatformSetting {
+  id                  String   @id @default("default")
+  platformName        String   @default("RewardHub")
+  platformDescription String   @default("RewardHub rewards platform.")
+  supportEmail        String   @default("")
+  maintenanceMode     Boolean  @default(false)
+  registrationEnabled Boolean  @default(true)
+  referralsEnabled    Boolean  @default(true)
+  membershipsEnabled  Boolean  @default(true)
+  defaultCurrency     String   @default("USD")
+  withdrawalsEnabled  Boolean  @default(true)
+  withdrawalFeePercentage Decimal @default(0.00) @db.Decimal(5, 2)
+  withdrawalMinimumAmount Decimal @default(10.00) @db.Decimal(18, 2)
+  withdrawalMaximumAmount Decimal @default(10000.00) @db.Decimal(18, 2)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
 enum UserRole {
   USER
   ADMIN
@@ -66,252 +333,25 @@ enum NotificationType {
   MEMBERSHIP_STATUS
   ACCOUNT_STATUS
   SYSTEM
+  WITHDRAWAL_SUBMITTED
+  WITHDRAWAL_APPROVED
+  WITHDRAWAL_REJECTED
+  WITHDRAWAL_COMPLETED
+  WITHDRAWAL_FAILED
+  WITHDRAWAL_CANCELLED
+}
+
+enum WithdrawalStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  REJECTED
+  FAILED
+  CANCELLED
 }
 
 enum AnnouncementStatus {
   DRAFT
   PUBLISHED
   ARCHIVED
-}
-
-model User {
-  id           String     @id @default(cuid())
-  fullName     String
-  email        String     @unique
-  passwordHash String
-  role         UserRole   @default(USER)
-  status       UserStatus @default(ACTIVE)
-
-  wallet       Wallet?
-  submissions  TaskSubmission[]
-  sessions     Session[]
-  membership   Membership?
-  referralCode String           @unique
-
-  referralsMade     Referral[] @relation("ReferralReferrer")
-  referralsReceived Referral?  @relation("ReferralReferredUser")
-  reviewedReferrals Referral[] @relation("ReferralReviewer")
-
-  notifications         Notification[]
-  activitiesReceived    ActivityLog[]      @relation("ActivitySubject")
-  activitiesPerformed   ActivityLog[]      @relation("ActivityActor")
-  authoredAnnouncements Announcement[]
-  announcementReads     AnnouncementRead[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status])
-}
-
-model Wallet {
-  id       String  @id @default(cuid())
-  userId   String  @unique
-  balance  Decimal @default(0.00) @db.Decimal(18, 2)
-  currency String  @default("USD")
-
-  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions WalletTransaction[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model WalletTransaction {
-  id             String            @id @default(cuid())
-  walletId       String
-  type           TransactionType
-  status         TransactionStatus @default(PENDING)
-  amount         Decimal           @db.Decimal(18, 2)
-  description    String
-  reference      String?           @unique
-  idempotencyKey String?           @unique
-
-  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
-
-  createdAt DateTime @default(now())
-
-  @@index([walletId, createdAt])
-  @@index([status])
-}
-
-model RewardTask {
-  id           String     @id @default(cuid())
-  title        String
-  description  String
-  rewardAmount Decimal    @db.Decimal(18, 2)
-  status       TaskStatus @default(DRAFT)
-
-  submissions TaskSubmission[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status])
-}
-
-model Product {
-  id          String        @id @default(cuid())
-  name        String
-  description String        @db.Text
-  price       Decimal       @db.Decimal(18, 2)
-  imageUrl    String?
-  category    String?
-  status      ProductStatus @default(DRAFT)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status])
-  @@index([category])
-  @@index([createdAt])
-}
-
-model TaskSubmission {
-  id         String           @id @default(cuid())
-  userId     String
-  taskId     String
-  status     SubmissionStatus @default(PENDING)
-  proofUrl   String?
-  note       String?
-  reviewedAt DateTime?
-
-  user User       @relation(fields: [userId], references: [id], onDelete: Restrict)
-  task RewardTask @relation(fields: [taskId], references: [id], onDelete: Restrict)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([userId, taskId])
-  @@index([status])
-  @@index([taskId, createdAt])
-}
-
-model Session {
-  id        String   @id
-  userId    String
-  expiresAt DateTime
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-model Membership {
-  id               String           @id @default(cuid())
-  userId           String           @unique
-  membershipNumber String           @unique
-  status           MembershipStatus @default(ACTIVE)
-  tier             String           @default("STANDARD")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status])
-  @@index([createdAt])
-}
-
-model Referral {
-  id                     String         @id @default(cuid())
-  referrerId             String
-  referredUserId         String         @unique
-  status                 ReferralStatus @default(PENDING)
-  qualifyingSubmissionId String?        @unique
-  rewardAmount           Decimal?       @db.Decimal(18, 2)
-  reviewedById           String?
-
-  referrer     User  @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
-  referredUser User  @relation("ReferralReferredUser", fields: [referredUserId], references: [id], onDelete: Restrict)
-  reviewedBy   User? @relation("ReferralReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([referrerId, status])
-  @@index([status, createdAt])
-}
-
-model Notification {
-  id       String           @id @default(cuid())
-  userId   String
-  type     NotificationType
-  title    String
-  message  String           @db.Text
-  link     String?
-  eventKey String           @unique
-  readAt   DateTime?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-
-  @@index([userId, readAt, createdAt])
-}
-
-model ActivityLog {
-  id          String  @id @default(cuid())
-  userId      String
-  actorUserId String?
-  eventType   String
-  description String  @db.Text
-  metadata    Json?
-
-  subject User  @relation("ActivitySubject", fields: [userId], references: [id], onDelete: Restrict)
-  actor   User? @relation("ActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
-
-  createdAt DateTime @default(now())
-
-  @@index([userId, createdAt])
-  @@index([actorUserId, createdAt])
-  @@index([eventType, createdAt])
-}
-
-model Announcement {
-  id          String             @id @default(cuid())
-  title       String
-  content     String             @db.Text
-  status      AnnouncementStatus @default(DRAFT)
-  authorId    String
-  publishedAt DateTime?
-
-  author User               @relation(fields: [authorId], references: [id], onDelete: Restrict)
-  reads  AnnouncementRead[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status, publishedAt])
-  @@index([authorId, createdAt])
-}
-
-model AnnouncementRead {
-  id             String   @id @default(cuid())
-  announcementId String
-  userId         String
-  readAt         DateTime @default(now())
-
-  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([announcementId, userId])
-  @@index([userId, readAt])
-}
-
-// Stores hashed identifiers and counters for login abuse protection.
-// This model is independent of users, wallets, and financial transactions.
-model LoginRateLimit {
-  keyHash         String    @id
-  attempts        Int       @default(0)
-  windowStartedAt DateTime
-  blockedUntil    DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@index([blockedUntil])
-  @@index([updatedAt])
 }

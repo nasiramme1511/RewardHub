@@ -4,6 +4,10 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
+import {
+  checkUserMaintenance,
+  getPlatformSettings,
+} from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 
 // Validate the information submitted by the user.
@@ -79,6 +83,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
+
     // 4. Only regular active users can submit tasks.
     if (auth.user.role !== "USER" || auth.user.status !== "ACTIVE") {
       return NextResponse.json(
@@ -87,19 +94,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 5. Require an active membership before accepting new tasks.
-    const membership = await prisma.membership.findUnique({
-      where: { userId: auth.user.id },
-      select: { status: true },
-    });
+    // 5. Require an active membership only when the membership system is enabled.
+    const settings = await getPlatformSettings();
 
-    if (!membership || membership.status !== "ACTIVE") {
-      return NextResponse.json(
-        {
-          error: "An active membership is required to submit tasks.",
-        },
-        { status: 403 }
-      );
+    if (settings.membershipsEnabled) {
+      const membership = await prisma.membership.findUnique({
+        where: { userId: auth.user.id },
+        select: { status: true },
+      });
+
+      if (!membership || membership.status !== "ACTIVE") {
+        return NextResponse.json(
+          {
+            error: "An active membership is required to submit tasks.",
+          },
+          { status: 403 }
+        );
+      }
     }
 
     // 6. Read and validate the request body.
@@ -147,24 +158,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 7. Save the submission using the authenticated user's ID.
+    // 7. Save the submission and create a confirmation notification atomically.
     // Never accept userId from the request body.
-    const submission = await prisma.taskSubmission.create({
-      data: {
-        userId: auth.user.id,
-        taskId: task.id,
-        note: note || null,
-        proofUrl: proofUrl || null,
-        status: "PENDING",
-      },
-      select: {
-        id: true,
-        taskId: true,
-        status: true,
-        note: true,
-        proofUrl: true,
-        createdAt: true,
-      },
+    const submission = await prisma.$transaction(async (tx) => {
+      const created = await tx.taskSubmission.create({
+        data: {
+          userId: auth.user.id,
+          taskId: task.id,
+          note: note || null,
+          proofUrl: proofUrl || null,
+          status: "PENDING",
+        },
+        select: {
+          id: true,
+          taskId: true,
+          status: true,
+          note: true,
+          proofUrl: true,
+          createdAt: true,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: auth.user.id,
+          type: "SYSTEM",
+          title: "Task submission received",
+          message: `Your submission for "${task.title}" has been received and is awaiting administrator review.`,
+          link: `/dashboard/tasks/${task.id}`,
+          eventKey: `task-submitted:${created.id}`,
+        },
+      });
+
+      return created;
     });
 
     // 8. Return the saved submission.

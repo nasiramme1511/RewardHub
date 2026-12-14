@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import {
+  getPlatformSettings,
+  getPlatformSettingsFromTx,
+} from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 
 const reviewSchema = z.object({
@@ -33,19 +37,23 @@ export async function GET() {
     const access = await getAdmin();
     if ("error" in access) return access.error;
 
-    const referrals = await prisma.referral.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true, status: true, rewardAmount: true, createdAt: true,
-        qualifyingSubmissionId: true,
-        referrer: { select: { id: true, fullName: true, email: true, status: true } },
-        referredUser: { select: { id: true, fullName: true, email: true, createdAt: true } },
-        reviewedBy: { select: { fullName: true, email: true } },
-      },
-    });
+    const [referrals, settings] = await Promise.all([
+      prisma.referral.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true, status: true, rewardAmount: true, createdAt: true,
+          qualifyingSubmissionId: true,
+          referrer: { select: { id: true, fullName: true, email: true, status: true } },
+          referredUser: { select: { id: true, fullName: true, email: true, createdAt: true } },
+          reviewedBy: { select: { fullName: true, email: true } },
+        },
+      }),
+      getPlatformSettings(),
+    ]);
 
     return NextResponse.json({
       success: true,
+      referralsEnabled: settings.referralsEnabled,
       referrals: referrals.map(r => ({
         ...r, rewardAmount: r.rewardAmount?.toString() ?? null,
       })),
@@ -90,7 +98,23 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "The reward must be greater than zero." }, { status: 400 });
     }
 
+    const settings = await getPlatformSettings();
+    if (!settings.referralsEnabled) {
+      return NextResponse.json(
+        {
+          error:
+            "The referral system is currently disabled. Referral approval, rejection, and reward processing are blocked.",
+        },
+        { status: 409 }
+      );
+    }
+
     const result = await prisma.$transaction(async tx => {
+      const txSettings = await getPlatformSettingsFromTx(tx);
+      if (!txSettings.referralsEnabled) {
+        return { kind: "REFERRALS_DISABLED" as const };
+      }
+
       const referral = await tx.referral.findUnique({
         where: { id: referralId },
         select: {
@@ -179,6 +203,15 @@ export async function PATCH(request: NextRequest) {
       };
     });
 
+    if (result.kind === "REFERRALS_DISABLED") {
+      return NextResponse.json(
+        {
+          error:
+            "The referral system is currently disabled. Referral approval, rejection, and reward processing are blocked.",
+        },
+        { status: 409 }
+      );
+    }
     if (result.kind === "NOT_FOUND") return NextResponse.json({ error: "Referral not found." }, { status: 404 });
     if (result.kind === "NOT_ELIGIBLE") return NextResponse.json({ error: "Referral is not eligible or was already reviewed." }, { status: 409 });
     if (result.kind === "REFERRER_INACTIVE") return NextResponse.json({ error: "Referrer is not active; no reward was credited." }, { status: 409 });

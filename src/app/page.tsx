@@ -1,5 +1,9 @@
 
+import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
+
+import { getPlatformSettings } from "@/lib/platform-settings";
 
 const features = [
   {
@@ -22,14 +26,17 @@ const features = [
   },
 ];
 
-export default function Home() {
+async function HomeContent() {
+  await connection();
+  const settings = await getPlatformSettings();
+
   return (
     <main className="min-h-screen bg-slate-950 text-white">
       {/* Navigation */}
       <header className="border-b border-white/10">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
           <Link href="/" className="text-2xl font-bold tracking-tight">
-            Reward<span className="text-emerald-400">Hub</span>
+            {settings.platformName}
           </Link>
 
           <div className="hidden items-center gap-8 text-sm text-slate-300 md:flex">
@@ -50,12 +57,14 @@ export default function Home() {
               Login
             </Link>
 
-            <Link
-              href="/register"
-              className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
-            >
-              Get Started
-            </Link>
+            {settings.registrationEnabled && !settings.maintenanceMode && (
+              <Link
+                href="/register"
+                className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                Get Started
+              </Link>
+            )}
           </div>
         </nav>
       </header>
@@ -69,7 +78,7 @@ export default function Home() {
 
         <div className="relative mx-auto max-w-5xl text-center">
           <div className="mb-8 inline-flex rounded-full border border-emerald-400/20 bg-emerald-400/10 px-4 py-2 text-sm text-emerald-300">
-            Welcome to RewardHub
+            Welcome to {settings.platformName}
           </div>
 
           <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-6xl md:text-7xl">
@@ -80,17 +89,25 @@ export default function Home() {
           </h1>
 
           <p className="mx-auto mt-8 max-w-2xl text-base leading-8 text-slate-400 md:text-lg">
-            Explore products, participate in eligible activities,
-            and manage your rewards through one transparent platform.
+            {settings.platformDescription}
           </p>
 
           <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
-            <Link
-              href="/register"
-              className="rounded-xl bg-emerald-500 px-8 py-4 font-semibold text-slate-950 transition hover:bg-emerald-400"
-            >
-              Create Account →
-            </Link>
+            {settings.registrationEnabled && !settings.maintenanceMode ? (
+              <Link
+                href="/register"
+                className="rounded-xl bg-emerald-500 px-8 py-4 font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                Create Account →
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded-xl bg-emerald-500 px-8 py-4 font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                Sign In →
+              </Link>
+            )}
 
             <a
               href="#how-it-works"
@@ -156,22 +173,36 @@ export default function Home() {
             from your personal dashboard.
           </p>
 
-          <Link
-            href="/register"
-            className="mt-9 inline-flex rounded-xl bg-emerald-500 px-8 py-4 font-semibold text-slate-950 transition hover:bg-emerald-400"
-          >
-            Join RewardHub →
-          </Link>
+          {settings.registrationEnabled && !settings.maintenanceMode && (
+            <Link
+              href="/register"
+              className="mt-9 inline-flex rounded-xl bg-emerald-500 px-8 py-4 font-semibold text-slate-950 transition hover:bg-emerald-400"
+            >
+              Join {settings.platformName} →
+            </Link>
+          )}
         </div>
       </section>
 
       {/* Footer */}
       <footer className="border-t border-white/10 px-6 py-8">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 text-sm text-slate-500 md:flex-row">
-          <p>© 2026 RewardHub. All rights reserved.</p>
-          <p>Built with transparency and trust.</p>
+          <p>© 2026 {settings.platformName}. All rights reserved.</p>
+          <p>
+            {settings.supportEmail
+              ? `Support: ${settings.supportEmail}`
+              : "Built with transparency and trust."}
+          </p>
         </div>
       </footer>
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-slate-950" />}>
+      <HomeContent />
+    </Suspense>
   );
 }

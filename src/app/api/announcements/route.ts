@@ -1,6 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { checkUserMaintenance } from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 
 export async function GET() {
@@ -13,6 +14,9 @@ export async function GET() {
         { status: 401 }
       );
     }
+
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
 
     const announcements = await prisma.announcement.findMany({
       where: {

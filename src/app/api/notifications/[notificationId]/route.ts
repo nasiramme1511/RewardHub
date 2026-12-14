@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkUserMaintenance } from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 
@@ -36,6 +37,9 @@ export async function PATCH(request: Request, context: RouteContext) {
         { status: 401 }
       );
     }
+
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
 
     const { notificationId } = await context.params;
 

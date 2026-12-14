@@ -4,11 +4,17 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
+import { getPlatformSettingsFromTx } from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 
 const reviewSchema = z.object({
   submissionId: z.string().trim().min(1).max(191),
   decision: z.enum(["APPROVED", "REJECTED"]),
+  rejectionReason: z
+    .string()
+    .trim()
+    .max(500, "Rejection reason must be 500 characters or fewer.")
+    .optional(),
 });
 
 function hasValidOrigin(request: NextRequest): boolean {
@@ -66,6 +72,7 @@ export async function GET() {
         status: true,
         note: true,
         proofUrl: true,
+        rejectionReason: true,
         createdAt: true,
         reviewedAt: true,
         user: {
@@ -152,7 +159,9 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const { submissionId, decision } = validation.data;
+    const { submissionId, decision, rejectionReason } = validation.data;
+    const normalizedRejectionReason =
+      decision === "REJECTED" && rejectionReason ? rejectionReason : null;
 
     const result = await prisma.$transaction(async (tx) => {
       // Load the submission and the wallet belonging to its owner.
@@ -218,6 +227,8 @@ export async function PATCH(request: NextRequest) {
         data: {
           status: decision,
           reviewedAt: new Date(),
+          reviewedById: access.auth.user.id,
+          rejectionReason: normalizedRejectionReason,
         },
       });
 
@@ -225,19 +236,55 @@ export async function PATCH(request: NextRequest) {
         return { kind: "ALREADY_REVIEWED" as const };
       }
 
-      // Qualify the referral only after the referred member's first approved task.
+      // Qualify the referral only after the referred member's first approved task
+      // and only when the referral system is enabled.
       if (decision === "APPROVED") {
-        await tx.referral.updateMany({
-          where: {
-            referredUserId: submission.userId,
-            status: "PENDING",
-            qualifyingSubmissionId: null,
-          },
-          data: {
-            status: "ELIGIBLE",
-            qualifyingSubmissionId: submission.id,
-          },
-        });
+        const txSettings = await getPlatformSettingsFromTx(tx);
+        if (txSettings.referralsEnabled) {
+          const pendingReferral = await tx.referral.findFirst({
+            where: {
+              referredUserId: submission.userId,
+              status: "PENDING",
+              qualifyingSubmissionId: null,
+            },
+            select: {
+              id: true,
+              referrerId: true,
+              referredUser: {
+                select: {
+                  fullName: true,
+                },
+              },
+            },
+          });
+
+          if (pendingReferral) {
+            const qualified = await tx.referral.updateMany({
+              where: {
+                id: pendingReferral.id,
+                status: "PENDING",
+                qualifyingSubmissionId: null,
+              },
+              data: {
+                status: "ELIGIBLE",
+                qualifyingSubmissionId: submission.id,
+              },
+            });
+
+            if (qualified.count === 1) {
+              await tx.notification.create({
+                data: {
+                  userId: pendingReferral.referrerId,
+                  type: "SYSTEM",
+                  title: "Referral qualified for review",
+                  message: `Your referral for ${pendingReferral.referredUser.fullName} completed a qualifying task and is now eligible for administrator review.`,
+                  link: "/dashboard/referrals",
+                  eventKey: `referral-eligible:${pendingReferral.id}`,
+                },
+              });
+            }
+          }
+        }
       }
 
       // Only approved submissions receive wallet credit.
@@ -283,7 +330,9 @@ export async function PATCH(request: NextRequest) {
           message:
             decision === "APPROVED"
               ? `Your submission for "${submission.task.title}" was approved. ${reward} USD has been credited to your wallet.`
-              : `Your submission for "${submission.task.title}" was rejected by an administrator.`,
+              : normalizedRejectionReason
+                ? `Your submission for "${submission.task.title}" was rejected: ${normalizedRejectionReason}`
+                : `Your submission for "${submission.task.title}" was rejected by an administrator.`,
           link: "/dashboard/tasks",
           eventKey: `task-review:${submission.id}`,
         },

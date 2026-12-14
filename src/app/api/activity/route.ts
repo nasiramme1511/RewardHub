@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { NextRequest, NextResponse } from "next/server";
+import { checkUserMaintenance } from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 
@@ -13,6 +14,9 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
+
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
 
     const requestedLimit = Number(request.nextUrl.searchParams.get("limit") ?? 20);
     const limit = Number.isInteger(requestedLimit)

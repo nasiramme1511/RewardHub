@@ -21,6 +21,7 @@ type TaskSubmission = {
   status: SubmissionStatus;
   note: string | null;
   proofUrl: string | null;
+  rejectionReason: string | null;
   createdAt: string;
   reviewedAt: string | null;
   user: {
@@ -90,6 +91,7 @@ function StatusBadge({ status }: { status: SubmissionStatus }) {
 
 export default function AdminSubmissionsPage() {
   const [submissions, setSubmissions] = useState<TaskSubmission[]>([]);
+  const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -168,10 +170,16 @@ export default function AdminSubmissionsPage() {
     submissionId: string,
     decision: "APPROVED" | "REJECTED"
   ) {
+    const reason = (rejectionReasons[submissionId] ?? "").trim();
+    if (decision === "REJECTED" && reason.length < 3) {
+      setError("Please enter a short rejection reason (at least 3 characters) before rejecting.");
+      return;
+    }
+
     const confirmation =
       decision === "APPROVED"
         ? "Approve this submission and credit the task reward to the user's wallet?"
-        : "Reject this task submission?";
+        : "Reject this task submission with the provided reason?";
 
     if (!window.confirm(confirmation)) {
       return;
@@ -190,6 +198,7 @@ export default function AdminSubmissionsPage() {
         body: JSON.stringify({
           submissionId,
           decision,
+          ...(decision === "REJECTED" ? { rejectionReason: reason } : {}),
         }),
       });
 
@@ -408,35 +417,68 @@ export default function AdminSubmissionsPage() {
                   </p>
                 )}
 
-                {submission.status === "PENDING" && (
-                  <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void reviewSubmission(submission.id, "APPROVED")
-                      }
-                      disabled={isBusy}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isBusy ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <CheckCircle size={16} />
-                      )}
-                      Approve and Credit Reward
-                    </button>
+                {submission.status === "REJECTED" && submission.rejectionReason && (
+                  <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+                    <span className="font-semibold">Rejection reason: </span>
+                    {submission.rejectionReason}
+                  </div>
+                )}
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void reviewSubmission(submission.id, "REJECTED")
-                      }
-                      disabled={isBusy}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <XCircle size={16} />
-                      Reject
-                    </button>
+                {submission.status === "PENDING" && (
+                  <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
+                    <div>
+                      <label
+                        htmlFor={`rejection-reason-${submission.id}`}
+                        className="mb-1.5 block text-xs font-medium text-slate-600"
+                      >
+                        Rejection reason (required if rejecting)
+                      </label>
+                      <input
+                        id={`rejection-reason-${submission.id}`}
+                        type="text"
+                        value={rejectionReasons[submission.id] ?? ""}
+                        onChange={(e) =>
+                          setRejectionReasons((current) => ({
+                            ...current,
+                            [submission.id]: e.target.value,
+                          }))
+                        }
+                        maxLength={500}
+                        placeholder="e.g. Proof link is inaccessible or incomplete"
+                        disabled={isBusy}
+                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void reviewSubmission(submission.id, "APPROVED")
+                        }
+                        disabled={isBusy}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isBusy ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <CheckCircle size={16} />
+                        )}
+                        Approve and Credit Reward
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void reviewSubmission(submission.id, "REJECTED")
+                        }
+                        disabled={isBusy}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <XCircle size={16} />
+                        Reject
+                      </button>
+                    </div>
                   </div>
                 )}
               </article>

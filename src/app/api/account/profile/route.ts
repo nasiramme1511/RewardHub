@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { checkUserMaintenance } from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 import { updateProfileSchema } from "@/lib/validations/account";
 
@@ -43,6 +44,9 @@ export async function PATCH(request: Request) {
         { status: 401 }
       );
     }
+
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
 
     if (auth.user.role !== "USER" || auth.user.status !== "ACTIVE") {
       return NextResponse.json(

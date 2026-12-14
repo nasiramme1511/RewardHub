@@ -24,9 +24,13 @@ const badges: Record<Referral["status"], string> = {
 };
 
 export default function ReferralDashboard({
+  platformName = "RewardHub",
+  referralsEnabled = true,
   referralCode,
   referrals,
 }: {
+  platformName?: string;
+  referralsEnabled?: boolean;
   referralCode: string;
   referrals: Referral[];
 }) {
@@ -60,7 +64,7 @@ export default function ReferralDashboard({
     <div className="space-y-8">
       <header>
         <p className="text-sm font-semibold text-emerald-700">
-          RewardHub referrals
+          {platformName} referrals
         </p>
 
         <h1 className="mt-1 text-3xl font-bold text-slate-900">
@@ -74,30 +78,46 @@ export default function ReferralDashboard({
         </p>
       </header>
 
-      <section className="rounded-2xl border border-emerald-100 bg-emerald-50 p-6">
-        <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
-          <Gift size={18} />
-          Your referral link
-        </div>
+      {!referralsEnabled ? (
+        <section
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-6"
+        >
+          <p className="text-sm font-semibold text-amber-900">
+            Referral system is currently disabled
+          </p>
+          <p className="mt-1 text-sm leading-6 text-amber-800">
+            New referral invitations and referral reward processing are
+            currently paused by the administrator. Your historical referral
+            records remain preserved below.
+          </p>
+        </section>
+      ) : (
+        <section className="rounded-2xl border border-emerald-100 bg-emerald-50 p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
+            <Gift size={18} />
+            Your referral link
+          </div>
 
-        <p className="mt-3 break-all rounded-lg border border-emerald-100 bg-white px-4 py-3 font-mono text-sm text-slate-700">
-          {relativeLink}
-        </p>
+          <p className="mt-3 break-all rounded-lg border border-emerald-100 bg-white px-4 py-3 font-mono text-sm text-slate-700">
+            {relativeLink}
+          </p>
 
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            onClick={copyLink}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-            {copied ? "Copied" : "Copy referral link"}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              onClick={copyLink}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? "Copied" : "Copy referral link"}
+            </button>
 
-          <span className="text-sm text-emerald-800">
-            Code: <strong className="font-mono">{referralCode}</strong>
-          </span>
-        </div>
-      </section>
+            <span className="text-sm text-emerald-800">
+              Code: <strong className="font-mono">{referralCode}</strong>
+            </span>
+          </div>
+        </section>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[

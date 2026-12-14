@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { checkUserMaintenance } from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 
 function hasValidOrigin(request: NextRequest) {
@@ -35,6 +36,9 @@ export async function PATCH(
         { status: 401 }
       );
     }
+
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
 
     const { announcementId } = await params;
 

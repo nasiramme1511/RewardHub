@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Send,
   Loader2,
@@ -9,6 +10,7 @@ import {
   AlertCircle,
   Clock,
   ShieldAlert,
+  Image,
 } from "lucide-react";
 
 type TaskSubmissionFormProps = {
@@ -24,6 +26,7 @@ export default function TaskSubmissionForm({
   canSubmit,
   hasExistingSubmission = Boolean(existingStatus),
 }: TaskSubmissionFormProps) {
+  const router = useRouter();
   const [note, setNote] = useState("");
   const [proofUrl, setProofUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -129,6 +132,8 @@ export default function TaskSubmissionForm({
       setSubmitted(true);
       setNote("");
       setProofUrl("");
+      window.dispatchEvent(new Event("rewardhub:notifications-updated"));
+      router.refresh();
     } catch (err) {
       setError(
         err instanceof Error
@@ -171,18 +176,20 @@ export default function TaskSubmissionForm({
           Submit your completed task
         </h3>
         <p className="mt-1 text-xs text-slate-500">
-          Describe your work or provide a link as proof. At least one is
-          required.
+          Provide evidence of your completed work. You can submit a written
+          description, a link to an image/screenshot/PDF/document, or both. At
+          least one is required.
         </p>
       </div>
 
-      <div>
-        <label
-          htmlFor={`note-${taskId}`}
-          className="mb-2 block text-sm font-medium text-slate-700"
-        >
-          Work description
-        </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label
+            htmlFor={`note-${taskId}`}
+            className="mb-2 block text-sm font-medium text-slate-700"
+          >
+            Written response
+          </label>
 
         <textarea
           id={`note-${taskId}`}
@@ -198,27 +205,32 @@ export default function TaskSubmissionForm({
         <p className="mt-1 text-right text-xs text-slate-400">
           {note.length}/1000 characters
         </p>
-      </div>
+        </div>
 
-      <div>
-        <label
-          htmlFor={`proof-${taskId}`}
-          className="mb-2 block text-sm font-medium text-slate-700"
-        >
-          Proof URL{" "}
-          <span className="font-normal text-slate-400">(optional)</span>
-        </label>
+        <div>
+          <label
+            htmlFor={`proof-${taskId}`}
+            className="mb-2 block text-sm font-medium text-slate-700"
+          >
+            Proof URL (image, screenshot, PDF, or document)
+          </label>
 
-        <input
-          id={`proof-${taskId}`}
-          type="url"
-          value={proofUrl}
-          onChange={(event) => setProofUrl(event.target.value)}
-          placeholder="https://example.com/your-proof"
-          disabled={loading}
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
-        />
-      </div>
+          <div className="flex items-center gap-2 text-xs text-slate-500 mb-2">
+            <Image size={14} className="shrink-0" />
+            <span>Paste a publicly viewable link (http/https)</span>
+          </div>
+
+          <input
+            id={`proof-${taskId}`}
+            type="url"
+            value={proofUrl}
+            onChange={(event) => setProofUrl(event.target.value)}
+            placeholder="https://example.com/your-proof"
+            disabled={loading}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+          />
+        </div>
+        </div>
 
       {error && (
         <div

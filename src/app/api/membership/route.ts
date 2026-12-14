@@ -1,6 +1,10 @@
 
 import { NextResponse } from "next/server";
 
+import {
+  checkUserMaintenance,
+  getPlatformSettings,
+} from "@/lib/platform-settings";
 import { validateSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 
@@ -22,24 +26,40 @@ export async function GET(request: Request) {
       );
     }
 
-    const membership = await prisma.membership.findUnique({
-      where: {
-        userId: auth.user.id,
-      },
-      select: {
-        id: true,
-        membershipNumber: true,
-        status: true,
-        tier: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const maintenanceResponse = await checkUserMaintenance(auth.user.role);
+    if (maintenanceResponse) return maintenanceResponse;
+
+    const [settings, membership] = await Promise.all([
+      getPlatformSettings(),
+      prisma.membership.findUnique({
+        where: {
+          userId: auth.user.id,
+        },
+        select: {
+          id: true,
+          membershipNumber: true,
+          status: true,
+          tier: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+
+    if (!settings.membershipsEnabled) {
+      return NextResponse.json({
+        success: true,
+        membershipsEnabled: false,
+        membership,
+        message: "The membership system is currently disabled.",
+      });
+    }
 
     if (!membership) {
       return NextResponse.json(
         {
           success: false,
+          membershipsEnabled: true,
           message: "Membership record not found.",
         },
         { status: 404 }
@@ -48,6 +68,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
+      membershipsEnabled: true,
       membership,
     });
   } catch (error) {
