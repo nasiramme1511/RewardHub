@@ -1,6 +1,5 @@
-import { UserRound } from "lucide-react";
-import LogoutButton from "@/components/dashboard/logout-button";
 import NotificationBell from "@/components/notifications/notification-bell";
+import ProfileMenu from "@/components/dashboard/profile-menu";
 
 type DashboardHeaderProps = {
   fullName: string;
@@ -20,27 +19,9 @@ export default function DashboardHeader({
         </h1>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <NotificationBell />
-
-        <div className="flex items-center gap-2 border-l border-slate-200 pl-2 sm:gap-3 sm:pl-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 sm:h-10 sm:w-10">
-            <UserRound size={20} />
-          </div>
-
-          <div className="hidden sm:block">
-            <p className="max-w-40 truncate text-sm font-semibold text-slate-800">
-              {fullName}
-            </p>
-            <p className="max-w-40 truncate text-xs text-slate-400">
-              {email}
-            </p>
-          </div>
-
-          <div className="hidden sm:block">
-            <LogoutButton />
-          </div>
-        </div>
+        <ProfileMenu fullName={fullName} email={email} variant="user" />
       </div>
     </header>
   );

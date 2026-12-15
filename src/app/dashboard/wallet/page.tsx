@@ -14,6 +14,7 @@ import {
 
 import { prisma } from "@/lib/prisma";
 import { validateSession } from "@/lib/session";
+import WithdrawalManager from "@/components/withdrawals/withdrawal-manager";
 
 function formatMoney(amount: number, currency: string) {
   return new Intl.NumberFormat("en-US", {
@@ -186,6 +187,8 @@ async function WalletContent() {
           </p>
         </section>
       )}
+
+      {wallet && <WithdrawalManager initialBalance={balance} />}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-6 sm:flex-row sm:items-center">

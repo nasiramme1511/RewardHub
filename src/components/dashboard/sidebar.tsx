@@ -20,9 +20,13 @@ import {
   PanelLeftOpen,
   Menu,
   X,
+  ChevronDown,
+  Compass,
+  Award,
+  MessageSquare,
+  UserCog,
   type LucideIcon,
 } from "lucide-react";
-import LogoutButton from "@/components/dashboard/logout-button";
 
 type NavItem = {
   label: string;
@@ -32,14 +36,17 @@ type NavItem = {
 };
 
 type NavGroup = {
+  id: string;
   heading: string;
+  icon: LucideIcon;
   items: NavItem[];
-  includeSignOut?: boolean;
 };
 
 const navigationGroups: NavGroup[] = [
   {
+    id: "main",
     heading: "MAIN",
+    icon: Compass,
     items: [
       { label: "Overview", icon: LayoutDashboard, href: "/dashboard" },
       { label: "Products", icon: ShoppingBag, href: "/dashboard/products" },
@@ -47,7 +54,9 @@ const navigationGroups: NavGroup[] = [
     ],
   },
   {
+    id: "rewards",
     heading: "MY REWARDS",
+    icon: Award,
     items: [
       { label: "Membership", icon: Gift, href: "/dashboard/membership" },
       { label: "My Wallet", icon: Wallet, href: "/dashboard/wallet" },
@@ -56,7 +65,9 @@ const navigationGroups: NavGroup[] = [
     ],
   },
   {
+    id: "communication",
     heading: "COMMUNICATION",
+    icon: MessageSquare,
     items: [
       { label: "Announcements", icon: Megaphone, href: "/dashboard/announcements" },
       {
@@ -68,14 +79,30 @@ const navigationGroups: NavGroup[] = [
     ],
   },
   {
+    id: "account",
     heading: "ACCOUNT",
+    icon: UserCog,
     items: [
       { label: "Activity History", icon: History, href: "/dashboard/activity" },
       { label: "Account Settings", icon: Settings, href: "/dashboard/settings" },
     ],
-    includeSignOut: true,
   },
 ];
+
+function isRouteActive(pathname: string, href: string) {
+  return href === "/dashboard"
+    ? pathname === href
+    : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function getActiveGroupId(pathname: string): string {
+  for (const group of navigationGroups) {
+    if (group.items.some((item) => isRouteActive(pathname, item.href))) {
+      return group.id;
+    }
+  }
+  return navigationGroups[0].id;
+}
 
 export default function Sidebar({
   platformName = "RewardHub",
@@ -88,6 +115,19 @@ export default function Sidebar({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const activeId = getActiveGroupId(pathname);
+    return { [activeId]: true };
+  });
+  const [prevPathname, setPrevPathname] = useState(pathname);
+
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    const activeId = getActiveGroupId(pathname);
+    if (!openGroups[activeId]) {
+      setOpenGroups((prev) => ({ ...prev, [activeId]: true }));
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -126,79 +166,133 @@ export default function Sidebar({
     };
   }, []);
 
-  function isActive(href: string) {
-    return href === "/dashboard"
-      ? pathname === href
-      : pathname === href || pathname.startsWith(`${href}/`);
+  function toggleGroup(groupId: string) {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
   }
 
   function renderNavGroups(compact = false, onNavigate?: () => void) {
     return (
-      <div className="space-y-5">
-        {navigationGroups.map((group) => (
-          <div key={group.heading}>
-            {!compact ? (
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {group.heading}
-              </p>
-            ) : (
-              <div className="mx-3 mb-2 border-t border-slate-100 first:hidden" />
-            )}
+      <div className="space-y-3">
+        {navigationGroups.map((group) => {
+          const GroupIcon = group.icon;
+          const isOpen = Boolean(openGroups[group.id]);
+          const hasActiveItem = group.items.some((item) =>
+            isRouteActive(pathname, item.href)
+          );
+          const panelId = `user-nav-group-${group.id}${compact ? "-compact" : ""}`;
 
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.href);
-                const badgeCount = item.showUnreadBadge ? unreadCount : 0;
+          if (compact) {
+            return (
+              <div key={group.id} className="space-y-1 border-t border-slate-100 pt-2 first:border-t-0 first:pt-0">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isRouteActive(pathname, item.href);
+                  const badgeCount = item.showUnreadBadge ? unreadCount : 0;
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={compact ? item.label : undefined}
-                    aria-label={
-                      compact
-                        ? badgeCount > 0
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      title={item.label}
+                      aria-label={
+                        badgeCount > 0
                           ? `${item.label} (${badgeCount} unread)`
                           : item.label
-                        : undefined
-                    }
-                    aria-current={active ? "page" : undefined}
-                    onClick={onNavigate}
-                    className={`relative flex min-h-10 items-center rounded-xl py-2.5 text-sm font-medium transition-colors ${
-                      compact ? "justify-center px-2" : "justify-between px-3"
-                    } ${
-                      active
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                    }`}
-                  >
-                    <span className="flex items-center gap-3">
+                      }
+                      aria-current={active ? "page" : undefined}
+                      onClick={onNavigate}
+                      className={`relative flex min-h-10 items-center justify-center rounded-xl px-2 py-2.5 text-sm font-medium transition-colors ${
+                        active
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
                       <Icon size={18} className="shrink-0" />
-                      {!compact && <span>{item.label}</span>}
-                    </span>
+                      {badgeCount > 0 && (
+                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            );
+          }
 
-                    {badgeCount > 0 && !compact && (
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
-                        {badgeCount > 99 ? "99+" : badgeCount}
-                      </span>
-                    )}
+          return (
+            <div key={group.id}>
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.id)}
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                  hasActiveItem
+                    ? "text-emerald-700 hover:bg-emerald-50/50"
+                    : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <GroupIcon size={14} className="shrink-0" />
+                  <span>{group.heading}</span>
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={`shrink-0 transition-transform duration-200 ${
+                    isOpen ? "rotate-0" : "-rotate-90"
+                  }`}
+                />
+              </button>
 
-                    {badgeCount > 0 && compact && (
-                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
-                    )}
-                  </Link>
-                );
-              })}
+              <div
+                id={panelId}
+                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                  isOpen
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0"
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="mt-1 space-y-1">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = isRouteActive(pathname, item.href);
+                      const badgeCount = item.showUnreadBadge ? unreadCount : 0;
 
-              {group.includeSignOut && !compact && (
-                <div className="pt-1">
-                  <LogoutButton />
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          tabIndex={isOpen ? 0 : -1}
+                          onClick={onNavigate}
+                          className={`flex min-h-10 items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                            active
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            <Icon size={18} className="shrink-0" />
+                            <span>{item.label}</span>
+                          </span>
+
+                          {badgeCount > 0 && (
+                            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
+                              {badgeCount > 99 ? "99+" : badgeCount}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
@@ -249,8 +343,8 @@ export default function Sidebar({
 
         <nav
           aria-label="Main menu"
-          className={`flex-1 overflow-y-auto py-5 ${
-            collapsed ? "px-3" : "px-4"
+          className={`flex-1 overflow-y-auto py-4 ${
+            collapsed ? "px-3" : "px-3.5"
           }`}
         >
           {renderNavGroups(collapsed)}
@@ -339,7 +433,7 @@ export default function Sidebar({
 
             <nav
               aria-label="Mobile main menu"
-              className="flex-1 overflow-y-auto px-4 py-5"
+              className="flex-1 overflow-y-auto px-3.5 py-4"
             >
               {renderNavGroups(false, () => setMobileOpen(false))}
             </nav>
